@@ -34,11 +34,11 @@ MAX_RETRIES = int(
 )
 
 INPUT_COST = float(
-    os.getenv("GEMINI_INPUT_COST_PER_1M", "0.10")
+    os.getenv("GEMINI_INPUT_COST_PER_1M", "0.30")
 )
 
 OUTPUT_COST = float(
-    os.getenv("GEMINI_OUTPUT_COST_PER_1M", "0.40")
+    os.getenv("GEMINI_OUTPUT_COST_PER_1M", "2.50")
 )
 
 

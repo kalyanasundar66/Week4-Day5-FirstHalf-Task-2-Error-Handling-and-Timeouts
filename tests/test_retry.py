@@ -1,9 +1,11 @@
 
 from unittest.mock import patch
 
+import pytest
+
 from app.services.analyzer import (
     analyze_resume,
-    LLMServiceError
+    LLMServiceError,
 )
 
 
@@ -19,20 +21,15 @@ def test_invalid_json_retry():
         return_value=FakeResponse()
     ) as mock_gemini:
 
-        with patch("app.services.analyzer.time.sleep"):
+        with patch("app.services.analyzer.time.sleep") as mock_sleep:
 
-            try:
+            with pytest.raises(LLMServiceError) as exc_info:
                 analyze_resume(
                     "Sample resume",
                     "Python Developer"
                 )
 
-            except LLMServiceError as error:
-
-                print("Final HTTP status:", error.status_code)
-                print("Friendly message:", error.message)
-                print("Gemini attempts:", mock_gemini.call_count)
-
-
-if __name__ == "__main__":
-    test_invalid_json_retry()
+    assert exc_info.value.status_code == 502
+    assert "invalid response" in exc_info.value.message.lower()
+    assert mock_gemini.call_count == 3
+    assert mock_sleep.call_count == 2
