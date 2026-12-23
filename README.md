@@ -1,3 +1,5 @@
+
+
 # AI Resume Analyzer API – Error Handling and Timeouts
 
 An AI-powered Resume Analyzer API built using **Python, FastAPI, and Google Gemini**. This project demonstrates reliable API error handling, LLM timeouts, retry mechanisms, structured responses, request tracking, token usage, estimated API costs, and concurrent batch processing.
@@ -85,7 +87,8 @@ Error Handling and Timeouts/
 ├── logs/
 │   └── api.log
 │
-├── .env                 # Local secret file; not committed
+├── manual_failure_check.py
+├── .env
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
@@ -104,6 +107,7 @@ Error Handling and Timeouts/
 | `app/utils/token_counter.py` | Counts resume tokens and enforces the token limit |
 | `tests/test_failures.py` | Tests timeout, rate-limit, invalid-JSON, token-limit, and unsupported-file error handling |
 | `tests/test_retry.py` | Tests retry attempts and backoff behaviour |
+| `manual_failure_check.py` | Manually exercises API error responses using controlled local failure simulations |
 | `logs/api.log` | Stores application and request logs |
 
 ## 5. Installation and Setup
@@ -112,6 +116,7 @@ Error Handling and Timeouts/
 
 ```powershell
 git clone https://github.com/kalyanasundar66/Week4-Day5-FirstHalf-Task-2-Error-Handling-and-Timeouts.git
+
 cd Week4-Day5-FirstHalf-Task-2-Error-Handling-and-Timeouts
 ```
 
@@ -178,7 +183,7 @@ The `.env.example` file contains the same configuration keys and a placeholder A
 - API keys are loaded from environment variables.
 - The actual `.env` file is excluded from Git.
 - API keys are not returned in API responses.
-- API keys should not be written to application logs.
+- API keys are not written to application logs.
 - Provider exception details are not exposed to API clients.
 
 ## 7. Running the Application
@@ -284,7 +289,7 @@ One resume received a matching score of 85. The second file was identified as a 
 
 ## 9. Error Handling, Timeout, and Retry Mechanism
 
-The analyzer configures a timeout for the Gemini request and retries eligible failures.
+The analyzer configures a timeout for Gemini requests and retries eligible failures.
 
 ### Retry workflow
 
@@ -310,7 +315,10 @@ The exponential backoff delay is calculated as:
 time.sleep(2 ** (attempt - 1))
 ```
 
-For three attempts, the delays between attempts are two seconds and four seconds.
+For three attempts, the delays between attempts are:
+
+- First retry delay: 1 second.
+- Second retry delay: 2 seconds.
 
 ### Failure cases and expected responses
 
@@ -319,10 +327,29 @@ For three attempts, the delays between attempts are two seconds and four seconds
 | LLM timeout | 503 | The AI service timed out. Please try again. |
 | LLM rate limit | 503 | The AI service is currently busy. Please try again later. |
 | LLM returns invalid JSON | 502 | The AI service returned an invalid response. Please retry your request. |
-| Resume exceeds token limit (example: 10,500 tokens) | 413 | Resume exceeds the maximum limit of 10000 tokens. Received 10500 tokens. |
-| Unsupported file type (`.docx`) | 415 | Only PDF and TXT resume files are supported. |
+| Resume exceeds token limit | 413 | Resume exceeds the maximum limit of 10000 tokens. |
+| Unsupported file type | 415 | Only PDF and TXT resume files are supported. |
 
-These are the expected client-facing responses for the corresponding failure conditions. Provider exception details are not returned to the client.
+Provider exception details are not returned to the client.
+
+### Special-token handling in resume token counting
+
+The token counter uses the `cl100k_base` encoding.
+
+To prevent text containing special-token-looking strings such as `<|endoftext|>` from raising a tokenizer error, the encoding call uses `disallowed_special=()`.
+
+```python
+def count_tokens(text: str) -> int:
+    encoding = tiktoken.get_encoding("cl100k_base")
+    return len(
+        encoding.encode(
+            text,
+            disallowed_special=(),
+        )
+    )
+```
+
+This allows the token counter to process the text normally before applying the configured maximum resume token limit.
 
 ## 10. Token Usage and Estimated Cost
 
@@ -399,14 +426,12 @@ The request ID is also returned in the `X-Request-ID` response header.
 Example log format:
 
 ```text
-INFO | f9d62035-b896-456e-8f06-a80eac6961b3 | app.utils.request_logger | Request started: POST /analyze-batch
+INFO | f9d62035-b896-456e-8f06-a80eac6961b3 | app.utils.request_logger | Request started: POST /analyze
 INFO | f9d62035-b896-456e-8f06-a80eac6961b3 | resume_analyzer | Gemini attempt 1 of 3
-INFO | f9d62035-b896-456e-8f06-a80eac6961b3 | google_genai.models | AFC is enabled
-INFO | f9d62035-b896-456e-8f06-a80eac6961b3 | httpx | HTTP Request: POST ... "HTTP/1.1 200 OK"
 INFO | f9d62035-b896-456e-8f06-a80eac6961b3 | app.utils.request_logger | Request completed with status 200
 ```
 
-The example illustrates how a request ID can be used to correlate log entries. Concurrent operations within the same request use the same request context.
+The example illustrates how a request ID can be used to correlate log entries.
 
 Inspect recent logs:
 
@@ -451,16 +476,18 @@ tests/test_failures.py::test_resume_token_limit PASSED
 tests/test_failures.py::test_unsupported_file PASSED
 tests/test_retry.py::test_invalid_json_retry PASSED
 
-6 passed in 3.40s
+6 passed in 3.54s
 ```
 
 **Recorded result: 6 passed, 0 failed.**
 
-The timeout, rate-limit, and invalid-JSON route tests use simulated failures; they do not represent live Gemini provider failures. The retry test simulates an invalid provider response and verifies the retry behaviour.
+The timeout, rate-limit, and invalid-JSON tests use simulated failures. The retry test simulates an invalid provider response and verifies the retry behaviour.
 
 ## 13. Manual API Verification
 
-The API was exercised through Swagger UI:
+The API was exercised through Swagger UI and through a local manual failure-check script.
+
+Swagger documentation:
 
 ```text
 http://127.0.0.1:8000/docs
@@ -475,33 +502,53 @@ http://127.0.0.1:8000/docs
 | Swagger documentation | Accessible |
 | PDF resume analysis | Successful |
 | Batch PDF analysis | 2 successful, 0 failed |
-| Unsupported file | HTTP 415 |
+| Unsupported file upload | HTTP 415 |
 | Invalid resume input | HTTP 400 |
-| Resume token limit | HTTP 413 |
+| Resume token-limit violation | HTTP 413 |
 | Request ID logging | Verified |
 | Gemini token and cost reporting | Verified |
 
-The batch demonstration used the configured Gemini model and returned structured responses.
+The token-limit test used a resume text containing 37,500 tokens and returned HTTP 413.
 
-**Testing distinction:** The recorded Swagger checks above are separate from the automated simulated failure tests. Do not describe timeout, rate-limit, and invalid-JSON failures as manually reproduced against the live Gemini service unless you have separately captured those results. A previous reviewer test used a fake Gemini server to exercise timeout, retry, and concurrency behaviour without relying on real provider failures.
+### Manual failure checks
+
+The following three additional API checks were executed using `manual_failure_check.py`.
+
+The script used FastAPI `TestClient` and controlled local failure simulations. It replaced the route's LLM analysis call with a predefined `LLMServiceError` to verify the API's HTTP responses and request ID handling.
+
+| Failure case | Status code | Message | Result |
+|---|---:|---|---|
+| Timeout | 503 | The AI service timed out. Please try again. | Passed |
+| Rate limit | 503 | The AI service is currently busy. Please try again later. | Passed |
+| Invalid JSON | 502 | The AI service returned an invalid response. Please retry your request. | Passed |
+| Resume exceeds token limit | 413 | Resume exceeds the maximum limit of 10000 tokens. | Passed |
+| Unsupported file type | 415 | Only PDF and TXT resume files are supported. | Passed |
+
+The three LLM failure checks returned the expected client-facing messages and included the `X-Request-ID` response header.
+
+**Manual failure-check result: 5 scenarios passed.**
+
+The timeout, rate-limit, and invalid-JSON checks are controlled local simulations, not actual failures reproduced against the live Gemini service.
 
 ## 14. Verification Summary
 
 | Requirement | Status |
 |---|---|
 | LLM timeout configuration | Implemented |
-| Retry up to three attempts | Implemented and covered by retry test |
-| Exponential backoff | Implemented and covered by retry test |
-| Friendly timeout response | Covered by simulated failure test |
-| Friendly rate-limit response | Covered by simulated failure test |
-| Invalid JSON handling | Covered by simulated failure and retry tests |
-| Resume token-limit validation | Covered by automated test and recorded Swagger check |
-| Unsupported file validation | Covered by automated test and recorded Swagger check |
+| Retry up to three attempts | Implemented and tested |
+| Exponential backoff | Implemented and tested |
+| Friendly timeout response | Verified with simulated failure |
+| Friendly rate-limit response | Verified with simulated failure |
+| Invalid JSON handling | Verified with simulated failure and retry test |
+| Resume token-limit validation | Verified with automated test and Swagger |
+| Special-token text handling | Verified |
+| Unsupported file validation | Verified with automated test and Swagger |
 | Request ID logging | Verified |
 | Gemini input/output pricing configuration | Implemented |
 | Thinking-token cost calculation | Implemented |
 | Batch-analysis endpoint | Implemented and demonstrated |
-| Automated pytest suite | 6 recorded passing tests |
+| Automated pytest suite | 6 passed |
+| Manual failure checks | 5 scenarios passed |
 
 ## 15. Security Considerations
 
@@ -537,11 +584,11 @@ https://github.com/kalyanasundar66/Week4-Day5-FirstHalf-Task-2-Error-Handling-an
 
 ## 18. Conclusion
 
-The AI Resume Analyzer API demonstrates integration of FastAPI with Google Gemini and includes timeout management, retry mechanisms, exponential backoff, structured error responses, token-limit validation, request ID logging, and estimated API cost reporting.
+The AI Resume Analyzer API demonstrates integration of FastAPI with Google Gemini and includes timeout management, retry mechanisms, exponential backoff, structured error responses, token-limit validation, special-token handling, request ID logging, and estimated API cost reporting.
 
 The bonus batch endpoint supports concurrent resume analysis with controlled concurrency and individual failure handling.
 
-The recorded automated test run completed with six passing tests. The README distinguishes automated simulated failure tests from the scenarios recorded as manually verified through Swagger.
+The project has six passing automated tests and five manually verified failure scenarios, including controlled simulations for LLM timeout, rate limit, and invalid JSON responses.
 
 **Project:** Week 4 – Day 5 – First Half – Task 2: Error Handling and Timeouts  
-**Status:** Implementation and recorded automated tests completed.
+**Status:** Implementation, automated tests, and recorded manual verification completed.

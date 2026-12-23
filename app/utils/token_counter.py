@@ -10,7 +10,12 @@ MAX_RESUME_TOKENS = int(
 
 def count_tokens(text: str) -> int:
     encoding = tiktoken.get_encoding("cl100k_base")
-    return len(encoding.encode(text))
+    return len(
+        encoding.encode(
+            text,
+            disallowed_special=(),
+        )
+    )
 
 
 def validate_resume_token_limit(text: str) -> int:
