@@ -1,60 +1,84 @@
-# AI Resume Analyzer – Error Handling and Timeouts
+# AI Resume Analyzer API – Error Handling and Timeouts
 
-A FastAPI-based AI Resume Analyzer that uses Google Gemini to evaluate resumes against job descriptions. This project focuses on reliable API behaviour, input validation, LLM error handling, retries, timeout management, token usage, cost estimation, and batch processing.
+An AI-powered Resume Analyzer API built using **Python, FastAPI, and Google Gemini**. This project focuses on reliable API error handling, LLM timeouts, retry mechanisms, structured responses, request tracking, token usage, and estimated API costs.
+
+**Assignment:** Week 4 – Day 5 – First Half – Task 2: Error Handling and Timeouts
+
+---
 
 ## 1. Project Overview
 
-The application accepts a resume as a PDF file, TXT file, or plain text and compares it with a supplied job description.
+This project extends the AI Resume Analyzer API with robust error handling and timeout management.
 
-It returns:
-- Candidate name
-- Resume matching score (0–100)
-- Matched skills
-- Missing skills
-- Matching reasoning
-- Input and output token usage
-- Estimated API cost
-- Request ID for tracking
+The API accepts a resume in PDF or TXT format, or direct resume text, together with a job description. Google Gemini analyzes the resume and returns a structured matching result.
 
-The application also supports batch resume analysis and provides friendly error responses when invalid input or AI service failures occur.
+The application handles common failures such as:
 
-## 2. Technologies Used
+- LLM request timeouts.
+- Gemini API rate limits.
+- Invalid LLM JSON responses.
+- Resume token-limit violations.
+- Unsupported file types.
+- Failed LLM requests after retry attempts.
+
+It also includes a bonus batch-analysis endpoint that processes multiple resumes concurrently while limiting the maximum concurrency.
+
+## 2. Project Objectives
+
+- Implement reliable error handling for LLM requests.
+- Configure an LLM request timeout using environment variables.
+- Retry failed LLM requests up to three attempts.
+- Use exponential backoff between retry attempts.
+- Return clear HTTP error responses.
+- Handle invalid JSON responses from the LLM.
+- Enforce the maximum resume token limit.
+- Load the Gemini API key securely from `.env`.
+- Never expose API keys in responses or logs.
+- Add request IDs to application and request-related logs.
+- Track input, output, thinking, and total tokens.
+- Calculate estimated Gemini API costs.
+- Implement and test the bonus `/analyze-batch` endpoint.
+
+## 3. Technology Stack
 
 | Technology | Purpose |
 |---|---|
-| Python 3.14 | Programming language |
+| Python 3 | Application development |
 | FastAPI | REST API framework |
-| Uvicorn | ASGI server |
-| Google Gemini API | AI resume analysis |
+| Google Gemini API | AI-powered resume analysis |
 | Google GenAI SDK | Gemini integration |
 | Pydantic | Structured response validation |
 | PyMuPDF | PDF text extraction |
-| tiktoken | Resume token estimation |
-| python-dotenv | Environment variable management |
-| HTTPX | HTTP timeout exception handling |
+| tiktoken | Approximate resume token counting |
+| Uvicorn | ASGI server |
+| python-dotenv | Environment configuration |
+| python-multipart | File upload support |
 | pytest | Automated testing |
-| httpx | API test client |
+| httpx | HTTP testing |
 
-## 3. Project Structure
+**Configured Gemini model:** `gemini-3.5-flash-lite`
+
+## 4. Project Structure
 
 ```text
 Error Handling and Timeouts/
 │
 ├── app/
 │   ├── __init__.py
+│   │
 │   ├── main.py
 │   │
 │   ├── routes/
 │   │   ├── __init__.py
 │   │   └── analyze.py
 │   │
-│   ├── services/
-│   │   ├── __init__.py
-│   │   └── analyzer.py
-│   │
 │   ├── schemas/
 │   │   ├── __init__.py
 │   │   └── response.py
+│   │
+│   ├── services/
+│   │   ├── __init__.py
+│   │   └── analyzer.py
 │   │
 │   └── utils/
 │       ├── __init__.py
@@ -67,6 +91,7 @@ Error Handling and Timeouts/
 │   └── test_retry.py
 │
 ├── logs/
+│   └── api.log
 │
 ├── .env
 ├── .env.example
@@ -75,110 +100,117 @@ Error Handling and Timeouts/
 └── README.md
 ```
 
-## 4. Features Implemented
+### Module Responsibilities
 
-### 4.1 Resume Input Handling
+| File | Responsibility |
+|---|---|
+| `app/main.py` | Initializes FastAPI, configures logging, and registers middleware and routes |
+| `app/routes/analyze.py` | Implements resume analysis and batch endpoints |
+| `app/schemas/response.py` | Defines structured response models |
+| `app/services/analyzer.py` | Gemini integration, retry handling, timeout management, and cost estimation |
+| `app/utils/request_logger.py` | Generates request IDs and logs request lifecycle events |
+| `app/utils/token_counter.py` | Counts resume tokens and enforces token limits |
+| `tests/test_failures.py` | Tests timeout, rate limit, invalid JSON, token limit, and unsupported file errors |
+| `tests/test_retry.py` | Tests retry behaviour |
+| `logs/api.log` | Stores application and request logs |
 
-- Accepts PDF and TXT resume uploads.
-- Accepts plain resume text.
-- Accepts a job description.
-- Extracts PDF content using PyMuPDF.
-- Rejects empty resumes.
-- Detects PDFs with no extractable text and returns an OCR-required message.
-- Restricts uploaded files to 5 MB.
-- Rejects unsupported file extensions.
-- Enforces a configurable resume token limit.
+## 5. Installation and Setup
 
-### 4.2 AI Resume Analysis
+### Step 1: Clone the Repository
 
-Google Gemini compares the resume against the job description and generates structured JSON containing:
+```powershell
+git clone https://github.com/kalyanasundar66/Week4-Day5-FirstHalf-Task-2-Error-Handling-and-Timeouts.git
 
-- Candidate name
-- Matching score
-- Matched skills
-- Missing skills
-- Reasoning
+cd Week4-Day5-FirstHalf-Task-2-Error-Handling-and-Timeouts
+```
 
-The analysis uses temperature 0 and a Pydantic response schema.
+### Step 2: Create a Virtual Environment
 
-### 4.3 Error Handling
+```powershell
+python -m venv .venv
+```
 
-The application classifies failures into:
+### Step 3: Activate the Virtual Environment
 
-| Error | HTTP status | Friendly response |
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+### Step 4: Install Dependencies
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+### Step 5: Verify Dependencies
+
+```powershell
+python -c "import fastapi, google.genai, fitz, tiktoken, pytest; print('Dependencies installed successfully')"
+```
+
+## 6. Environment Configuration
+
+Create a `.env` file in the project root.
+
+```env
+GEMINI_API_KEY=your_actual_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+
+LLM_TIMEOUT_SECONDS=30
+MAX_RESUME_TOKENS=10000
+MAX_RETRIES=3
+MAX_BATCH_CONCURRENCY=3
+
+GEMINI_INPUT_COST_PER_1M=0.30
+GEMINI_OUTPUT_COST_PER_1M=2.50
+```
+
+### Configuration Description
+
+| Variable | Value | Purpose |
 |---|---:|---|
-| Empty resume | 400 | Resume is empty |
-| Invalid file type | 415 | Only PDF and TXT supported |
-| File too large | 413 | Resume exceeds 5 MB |
-| Resume token limit exceeded | 413 | Resume exceeds token limit |
-| AI timeout | 503 | AI service timed out |
-| Gemini rate limit | 503 | AI service is busy |
-| Invalid AI JSON | 502 | AI service returned an invalid response |
-| Unexpected AI failure | 502 | Unable to process resume |
+| `GEMINI_API_KEY` | Secret | Gemini API authentication |
+| `GEMINI_MODEL` | gemini-3.5-flash-lite | Configured LLM |
+| `LLM_TIMEOUT_SECONDS` | 30 | Maximum LLM request timeout |
+| `MAX_RESUME_TOKENS` | 10000 | Maximum resume token limit |
+| `MAX_RETRIES` | 3 | Maximum retry attempts |
+| `MAX_BATCH_CONCURRENCY` | 3 | Maximum concurrent batch analyses |
+| `GEMINI_INPUT_COST_PER_1M` | 0.30 | Input cost per million tokens |
+| `GEMINI_OUTPUT_COST_PER_1M` | 2.50 | Output cost per million tokens |
 
-### 4.4 Retry Mechanism
+The `.env.example` file contains the same configuration keys with a placeholder API key.
 
-The application retries failed Gemini requests up to three times.
+**Security:**
 
-Retry configuration:
+- API keys are loaded from environment variables.
+- The actual `.env` file is excluded from Git.
+- API keys are never returned in API responses.
+- API keys are not deliberately written to application logs.
 
-- Maximum attempts: 3
-- Initial delay: 1 second
-- Second delay: 2 seconds
-- Backoff strategy: Exponential backoff
-- Timeout: Configurable through environment variables
+## 7. Running the Application
 
-The retry mechanism handles:
-- Timeout errors
-- Rate-limit errors
-- Invalid JSON responses
+Start the FastAPI server:
 
-### 4.5 Token Usage and Cost Estimation
+```powershell
+uvicorn app.main:app --reload
+```
 
-The API response includes:
+### Application URLs
 
-- Input tokens
-- Output tokens
-- Thought tokens
-- Total tokens
-- Estimated API cost in USD
+| Endpoint | URL |
+|---|---|
+| Root | http://127.0.0.1:8000/ |
+| Health check | http://127.0.0.1:8000/health |
+| Swagger documentation | http://127.0.0.1:8000/docs |
+| OpenAPI JSON | http://127.0.0.1:8000/openapi.json |
 
-Cost estimation uses configurable input and output rates from `.env`.
+## 8. API Endpoints
 
-The token counter uses `cl100k_base` as an approximate token estimator. Gemini's returned usage metadata is used for the actual response usage and cost calculation.
+### 8.1 GET /health
 
-### 4.6 Batch Processing
+Checks whether the API is running.
 
-The application provides a batch endpoint to analyze multiple resumes against one job description.
-
-Features:
-- Processes multiple uploaded resumes.
-- Limits concurrent analysis using an asyncio semaphore.
-- Reports successful and failed files separately.
-- Returns individual analysis results.
-- Provides a batch-level request ID.
-
-### 4.7 Request Logging
-
-- Generates a unique request ID.
-- Logs request start and completion.
-- Logs HTTP status codes.
-- Logs LLM retry attempts and error categories.
-- Avoids logging the Gemini API key.
-
-## 5. API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/` | API welcome message |
-| GET | `/health` | Health check |
-| POST | `/analyze` | Analyze one resume |
-| POST | `/analyze-batch` | Analyze multiple resumes |
-| GET | `/docs` | Swagger API documentation |
-
-### 5.1 Health Check
-
-**GET `/health`**
+**Expected HTTP status:** `200 OK`
 
 Example response:
 
@@ -189,162 +221,241 @@ Example response:
 }
 ```
 
-### 5.2 Analyze a Single Resume
+### 8.2 POST /analyze
 
-**POST `/analyze`**
+Analyzes a resume against a job description.
 
-Input:
-- `file`: PDF or TXT resume (optional if resume text is supplied)
-- `resume_text`: Plain resume text (optional if a file is supplied)
-- `job_description`: Job description
+**Request content type:** `multipart/form-data`
 
-Provide either a file or text, not both.
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `job_description` | String | Yes | Target job description |
+| `file` | PDF/TXT | No | Uploaded resume |
+| `resume_text` | String | No | Direct resume text |
 
-Example response:
+Provide either an uploaded file or resume text, not both.
+
+### Example response
 
 ```json
 {
-  "candidate_name": "Candidate Name",
-  "score": 75,
+  "candidate_name": "John Smith",
+  "score": 78,
   "matched_skills": [
     "Python",
     "FastAPI",
     "SQL"
   ],
   "missing_skills": [
-    "REST API development"
+    "Docker",
+    "Kubernetes"
   ],
-  "reasoning": "The candidate matches several required skills.",
+  "reasoning": "The candidate demonstrates relevant Python and API development skills.",
   "token_usage": {
-    "input_tokens": 2055,
-    "output_tokens": 167,
+    "input_tokens": 1200,
+    "output_tokens": 150,
     "thought_tokens": 0,
-    "total_tokens": 2222
+    "total_tokens": 1350
   },
-  "estimated_cost_usd": 0.0002723,
-  "request_id": "generated-request-id"
+  "estimated_cost_usd": 0.000735,
+  "request_id": "example-request-id"
 }
 ```
 
-Example values are illustrative.
+The example is illustrative. Actual results depend on the resume, job description, and Gemini response.
 
-### 5.3 Batch Resume Analysis
+### 8.3 Bonus: POST /analyze-batch
 
-**POST `/analyze-batch`**
+Processes multiple resume files in a single request.
 
-Input:
-- `files`: Multiple PDF or TXT resumes
-- `job_description`: Job description
+**Features:**
 
-Example response structure:
+- Accepts multiple resume files.
+- Processes resumes concurrently.
+- Limits concurrency to three simultaneous analyses.
+- Handles individual file failures without stopping the entire batch.
+- Returns individual results and errors.
+- Associates results with a parent request ID.
 
-```json
-{
-  "request_id": "generated-request-id",
-  "total_files": 2,
-  "successful": 2,
-  "failed": 0,
-  "results": []
-}
-```
+**Example batch execution:**
 
-## 6. Environment Configuration
+The manual API demonstration processed two PDF files.
 
-Create a `.env` file in the project root.
+| Metric | Result |
+|---|---:|
+| Total files | 2 |
+| Successful files | 2 |
+| Failed files | 0 |
+| HTTP status | 200 |
+
+One resume received a matching score of 85. The second file was identified as a course curriculum rather than a candidate resume and returned a score of 0.
+
+## 9. Error Handling and Retry Mechanism
+
+The analyzer implements retry handling for transient LLM failures.
+
+### Retry Workflow
+
+1. Receive the resume and job description.
+2. Send the request to Gemini.
+3. Apply the configured timeout.
+4. Detect API errors or invalid responses.
+5. Retry eligible failures up to three attempts.
+6. Apply exponential backoff between attempts.
+7. Return the result when successful.
+8. Return a clear HTTP error if all attempts fail.
+
+### Retry Configuration
 
 ```env
-GEMINI_API_KEY=your_gemini_api_key
-GEMINI_MODEL=gemini-3.5-flash-lite
-
-LLM_TIMEOUT_SECONDS=30
-MAX_RESUME_TOKENS=10000
 MAX_RETRIES=3
-MAX_BATCH_CONCURRENCY=3
-
-GEMINI_INPUT_COST_PER_1M=0.10
-GEMINI_OUTPUT_COST_PER_1M=0.40
+LLM_TIMEOUT_SECONDS=30
 ```
 
-**Security:** Never commit `.env` or expose the Gemini API key in source code, logs, screenshots, or GitHub.
+The retry delay uses exponential backoff:
 
-The cost values are configurable assumptions and should be checked against the applicable Gemini model pricing.
-
-## 7. Installation and Setup
-
-### Step 1: Clone the repository
-
-```bash
-git clone https://github.com/kalyanasundar66/Week4-Day5-FirstHalf-Task-2-Error-Handling-and-Timeouts.git
+```python
+time.sleep(2 ** (attempt - 1))
 ```
 
-### Step 2: Enter the project directory
+### Failure Cases and Expected Responses
 
-```bash
-cd Week4-Day5-FirstHalf-Task-2-Error-Handling-and-Timeouts
+| Failure case | HTTP status | Error message |
+|---|---:|---|
+| LLM timeout | 503 | The AI service timed out. Please try again. |
+| LLM rate limit | 503 | The AI service is currently busy. Please try again later. |
+| LLM returns invalid JSON | 502 | The AI service returned an invalid response. Please retry your request. |
+| Resume exceeds token limit (10,500 tokens) | 413 | Resume exceeds the maximum limit of 10000 tokens. Received 10500 tokens. |
+| Unsupported file type (`.docx`) | 415 | Only PDF and TXT resume files are supported. |
+
+These messages are returned without exposing internal provider exception details.
+
+## 10. Token Usage and Estimated Cost
+
+The API returns token usage and estimated cost in the response.
+
+### Token Usage Fields
+
+| Field | Description |
+|---|---|
+| `input_tokens` | Tokens sent to Gemini |
+| `output_tokens` | Tokens generated in the response |
+| `thought_tokens` | Gemini reasoning/thinking tokens |
+| `total_tokens` | Input, output, and thinking tokens combined |
+
+### Configured Pricing
+
+| Token category | Cost per 1 million tokens |
+|---|---:|
+| Input | $0.30 |
+| Output, including thinking tokens | $2.50 |
+
+### Cost Calculation
+
+```text
+Estimated Cost =
+
+(
+    Input Tokens × Input Price
+    +
+    (Output Tokens + Thought Tokens) × Output Price
+)
+/
+1,000,000
 ```
 
-### Step 3: Create a virtual environment
+The implementation uses:
 
-```bash
-python -m venv .venv
+```python
+estimated_cost = calculate_cost(
+    input_tokens,
+    output_tokens + thought_tokens
+)
 ```
 
-### Step 4: Activate the environment
+The pricing rates are configurable through `.env`. They should be checked against the current official pricing for the selected Gemini model.
 
-Windows PowerShell:
+### Cost Calculation Verification
+
+Command:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
+python -c "from app.services.analyzer import calculate_cost; print(calculate_cost(1000000, 1000000))"
 ```
 
-### Step 5: Install dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### Step 6: Configure environment variables
-
-Create `.env` and configure the Gemini API key and application settings.
-
-### Step 7: Start the application
-
-```bash
-python -m uvicorn app.main:app --reload
-```
-
-### Step 8: Open Swagger UI
+Expected output:
 
 ```text
-http://127.0.0.1:8000/docs
+2.8
 ```
 
-Health endpoint:
+This verifies the calculation using one million input tokens and one million billable output tokens.
+
+## 11. Request ID Logging
+
+Every HTTP request receives a unique request ID.
+
+The request ID is used to correlate:
+
+- Request start.
+- Gemini attempt logs.
+- Google GenAI SDK logs.
+- HTTP client logs.
+- Request completion.
+- Request failure.
+
+The request ID is also returned in the `X-Request-ID` response header.
+
+### Logging Example
 
 ```text
-http://127.0.0.1:8000/health
+INFO | f9d62035-b896-456e-8f06-a80eac6961b3 | app.utils.request_logger | Request started: POST /analyze-batch
+
+INFO | f9d62035-b896-456e-8f06-a80eac6961b3 | resume_analyzer | Gemini attempt 1 of 3
+
+INFO | f9d62035-b896-456e-8f06-a80eac6961b3 | google_genai.models | AFC is enabled
+
+INFO | f9d62035-b896-456e-8f06-a80eac6961b3 | httpx2 | HTTP Request: POST ... "HTTP/1.1 200 OK"
+
+INFO | f9d62035-b896-456e-8f06-a80eac6961b3 | app.utils.request_logger | Request completed with status 200
 ```
 
-## 8. Testing and Verification
+The same request ID appears across the concurrent Gemini calls belonging to the same batch request.
 
-Run the automated tests:
+### Inspect Logs
 
-```bash
+```powershell
+Get-Content .\logs\api.log -Tail 40
+```
+
+The log file is stored at:
+
+```text
+logs/api.log
+```
+
+## 12. Automated Testing
+
+Automated tests are executed using pytest.
+
+### Run Tests
+
+```powershell
 python -m pytest -v
 ```
 
-### Verified Test Results
+### Test Cases
 
-| Test case | Result |
-|---|---|
-| Timeout error | PASSED |
-| Rate-limit error | PASSED |
-| Invalid JSON error | PASSED |
-| Resume token limit | PASSED |
-| Unsupported file | PASSED |
-| Invalid JSON retry | PASSED |
+| Test | Purpose | Result |
+|---|---|---|
+| `test_timeout_error` | Verifies timeout handling | PASSED |
+| `test_rate_limit_error` | Verifies rate-limit handling | PASSED |
+| `test_invalid_json_error` | Verifies invalid JSON handling | PASSED |
+| `test_resume_token_limit` | Verifies resume token limit | PASSED |
+| `test_unsupported_file` | Verifies unsupported file rejection | PASSED |
+| `test_invalid_json_retry` | Verifies retry behaviour | PASSED |
 
-**Latest test execution:**
+### Actual Test Execution
 
 ```text
 collected 6 items
@@ -356,59 +467,102 @@ tests/test_failures.py::test_resume_token_limit PASSED
 tests/test_failures.py::test_unsupported_file PASSED
 tests/test_retry.py::test_invalid_json_retry PASSED
 
-========================
-6 passed in 3.23s
-========================
+6 passed in 3.40s
 ```
 
-### Manual API Verification
+**Automated test result: 6 passed, 0 failed.**
 
-The following were also tested:
+## 13. Manual API Verification
 
-- Successful single-resume analysis using Gemini.
-- Unsupported JPG file rejection (415).
-- Empty TXT resume rejection (400).
-- 6 MB file rejection (413).
-- Successful batch processing of two resumes.
-- Request ID generation.
-- Token usage and estimated cost reporting.
-- Swagger UI and health endpoint.
+The application was also tested through Swagger UI.
 
-### Simulated LLM Failure Verification
+Swagger URL:
 
-The retry mechanism was tested using mocked responses without making real Gemini requests.
+```text
+http://127.0.0.1:8000/docs
+```
 
-| Scenario | Attempts | Final status |
-|---|---:|---:|
-| Rate limit | 3 | 503 |
-| Timeout | 3 | 503 |
-| Invalid JSON | 3 | 502 |
+### Verified Scenarios
 
-## 9. Limitations
+| Scenario | Verification |
+|---|---|
+| Application startup | Successful |
+| GET `/health` | HTTP 200 |
+| Swagger documentation | Accessible |
+| PDF resume analysis | Successful |
+| Batch PDF analysis | 2 successful, 0 failed |
+| Unsupported file | HTTP 415 |
+| Invalid resume input | HTTP 400 |
+| Resume token limit | HTTP 413 |
+| Request ID logging | Verified |
+| Gemini token and cost reporting | Verified |
 
-- Resume token counting uses an approximate tokenizer rather than Gemini's native tokenizer.
-- Cost estimates depend on the configured pricing assumptions.
-- Scanned PDFs require OCR, which is not implemented in this API.
-- AI-generated resume matching scores are estimates and should not be used as the sole basis for recruitment decisions.
-- The batch endpoint uses a shared job description for the submitted resumes.
+The batch demonstration used the configured Gemini model and returned successful structured responses.
 
-## 10. Future Improvements
+The automated failure tests and retry tests were also executed separately. A previous reviewer test used a fake Gemini server to verify timeout, retry, and concurrency behaviour without making real Gemini calls.
+
+## 14. Final Verification Summary
+
+| Requirement | Status |
+|---|---|
+| LLM timeout configuration | Completed |
+| Retry up to three attempts | Completed |
+| Exponential backoff | Completed |
+| Friendly timeout error | Verified |
+| Friendly rate-limit error | Verified |
+| Invalid JSON handling | Verified |
+| Resume token-limit validation | Verified |
+| Unsupported file validation | Verified |
+| Request ID logging | Verified |
+| Gemini input/output pricing | Verified |
+| Thinking-token cost calculation | Updated |
+| Batch analysis endpoint | Implemented and demonstrated |
+| Automated pytest suite | 6 passed |
+
+## 15. Security Considerations
+
+- API key is loaded from `.env`.
+- `.env` is excluded from Git tracking.
+- API keys are not returned in JSON responses.
+- Provider exception details are not exposed to API clients.
+- Uploaded resume files are validated.
+- Resume contents are transmitted to Google Gemini for processing.
+- Only process resumes you are authorized to use.
+
+## 16. Future Improvements
 
 - Add OCR support for scanned resumes.
-- Add authentication and API access controls.
-- Add structured monitoring and performance metrics.
-- Add more automated tests for batch processing and mixed file uploads.
-- Add persistent analysis history and database storage.
-- Add per-file request identifiers for batch traceability.
+- Expand automated integration tests.
+- Add API authentication and authorization.
+- Add persistent storage for analysis results.
+- Improve resume matching evaluation.
+- Add fairness and consistency auditing.
+- Add monitoring and performance metrics.
 
-## 11. Author
+## 17. Author
 
-**Kalyana Sundar B**
+**Kalyana Sundar**
 
-GitHub: https://github.com/kalyanasundar66
+GitHub:
 
-## 12. Project Status
+https://github.com/kalyanasundar66
 
-The application has passed the six automated tests reported above and the documented manual API checks.
+### Project Repository
 
-Further integration and security checks should be completed before production deployment.
+https://github.com/kalyanasundar66/Week4-Day5-FirstHalf-Task-2-Error-Handling-and-Timeouts
+
+---
+
+## 18. Conclusion
+
+The AI Resume Analyzer API demonstrates reliable integration of FastAPI with Google Gemini.
+
+The project implements LLM timeout management, retry mechanisms, exponential backoff, structured error responses, token-limit validation, request ID logging, and estimated API cost reporting.
+
+The bonus batch endpoint supports concurrent resume analysis with controlled concurrency and individual failure handling.
+
+The automated test suite completed successfully with six passing tests.
+
+**Project:** Week 4 – Day 5 – First Half – Task 2: Error Handling and Timeouts
+
+**Status:** Implementation and automated tests completed.

@@ -198,7 +198,7 @@ def analyze_resume(resume_text, job_description):
 
             estimated_cost = calculate_cost(
                 input_tokens,
-                output_tokens
+                 output_tokens + thought_tokens
             )
 
             return {
